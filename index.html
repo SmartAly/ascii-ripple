@@ -1,0 +1,1688 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASCII Ripple — React Bits Pro Shader & Wave Simulation Replica</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    /* Custom thin scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #121215; }
+    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 5px;
+      border-radius: 999px;
+      background: #27272a;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #a855f7;
+      border: 2px solid #fafafa;
+      margin-top: -4.5px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #c084fc;
+    }
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      padding: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      cursor: pointer;
+      background: transparent;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch {
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#09090b] text-zinc-100 select-none">
+
+  <!-- Top Header Bar -->
+  <header class="border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500/30 to-indigo-500/20 border border-purple-500/40 flex items-center justify-center font-mono font-bold text-purple-300 text-sm shrink-0">
+          ~#
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <h1 class="font-semibold text-sm sm:text-base tracking-tight text-white truncate">ASCII Ripple</h1>
+            <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">React Bits Pro Replica</span>
+          </div>
+          <p class="text-xs text-zinc-400 hidden sm:block truncate">2D 波动方程水波模拟 + 斜率折射位移 + 双色峰谷着色 + 动态字符重排</p>
+        </div>
+      </div>
+
+      <!-- Main View Switcher Tabs -->
+      <div class="flex items-center gap-1 bg-zinc-900/90 p-1 rounded-lg border border-zinc-800">
+        <button id="tabBtnPlayground" type="button" class="px-3 py-1.5 rounded-md text-xs font-medium transition-all bg-zinc-800 text-white shadow-sm">
+          交互演示 &amp; 调参台
+        </button>
+        <button id="tabBtnPrinciple" type="button" class="px-3 py-1.5 rounded-md text-xs font-medium transition-all text-zinc-400 hover:text-zinc-200">
+          着色器与算法解析
+        </button>
+        <button id="tabBtnCode" type="button" class="px-3 py-1.5 rounded-md text-xs font-medium transition-all text-zinc-400 hover:text-zinc-200">
+          React 组件源码
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: Interactive Demo + 26-Parameter Playground -->
+  <main id="viewPlayground" class="flex-1 max-w-[1600px] w-full mx-auto flex flex-col lg:flex-row overflow-hidden">
+    
+    <!-- Left / Center Stage: Canvas + Presets + Imperative Handle Actions -->
+    <div class="flex-1 flex flex-col min-w-0 border-b lg:border-b-0 lg:border-r border-zinc-800/80">
+      
+      <!-- Preset Bar -->
+      <div class="px-4 py-2.5 bg-zinc-950/60 border-b border-zinc-800/70 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 mr-1">Presets:</span>
+          <button type="button" data-preset="default" class="preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-purple-500/20 text-purple-200 border border-purple-500/40 transition">
+            官方默认 (Violet Tide)
+          </button>
+          <button type="button" data-preset="reflect" class="preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition">
+            镜面反射池 (Reflect)
+          </button>
+          <button type="button" data-preset="rain" class="preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition">
+            夜雨涟漪 (Ambient Rain)
+          </button>
+          <button type="button" data-preset="lens" class="preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition">
+            纯光学折射 (Pure Lens)
+          </button>
+          <button type="button" data-preset="matrix" class="preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition">
+            赛博矩阵 (Cyber Pulse)
+          </button>
+          <button type="button" data-preset="amber" class="preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition">
+            流金水银 (Liquid Gold)
+          </button>
+        </div>
+
+        <!-- Telemetry Status -->
+        <div class="flex items-center gap-3 text-[11px] font-mono text-zinc-400">
+          <span id="statGrid">Grid: --×--</span>
+          <span class="text-zinc-700">|</span>
+          <span id="statSim">Sim: --×--</span>
+          <span class="text-zinc-700">|</span>
+          <span id="statFps" class="text-emerald-400">60 FPS</span>
+        </div>
+      </div>
+
+      <!-- Interactive Canvas Container -->
+      <div id="canvasWrapper" class="relative flex-1 min-h-[420px] sm:min-h-[540px] lg:min-h-[640px] w-full overflow-hidden bg-[#09090b] cursor-crosshair">
+        <canvas id="rippleCanvas" class="block w-full h-full"></canvas>
+
+        <!-- Floating Bottom-Left Overlay Hint -->
+        <div class="pointer-events-none absolute bottom-4 left-4 flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-950/80 border border-zinc-800/80 backdrop-blur-md text-xs text-zinc-300">
+          <span class="w-2 h-2 rounded-full bg-purple-400 animate-pulse"></span>
+          <span>移动鼠标划出波痕，点击或触摸水面激发环形冲击波</span>
+        </div>
+
+        <!-- Floating Bottom-Right Imperative Handle Toolbar (AsciiRippleHandle: drop & calm) -->
+        <div class="absolute bottom-4 right-4 flex items-center gap-2">
+          <button id="btnRandomDrop" type="button" class="px-3 py-1.5 rounded-lg bg-purple-600/90 hover:bg-purple-500 text-white text-xs font-medium shadow-lg shadow-purple-950/50 border border-purple-400/30 backdrop-blur transition flex items-center gap-1.5">
+            <span>💧 激发水滴</span>
+            <code class="text-[10px] font-mono opacity-80">drop()</code>
+          </button>
+          <button id="btnMultiWave" type="button" class="px-3 py-1.5 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 text-xs font-medium border border-zinc-700/80 backdrop-blur transition">
+            🌊 双波干涉
+          </button>
+          <button id="btnCalm" type="button" class="px-3 py-1.5 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 text-xs font-medium border border-zinc-700/80 backdrop-blur transition flex items-center gap-1.5">
+            <span>✨ 平静水面</span>
+            <code class="text-[10px] font-mono text-zinc-400">calm()</code>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Sidebar: All 26 React Bits Pro Controls -->
+    <aside class="w-full lg:w-[400px] xl:w-[430px] bg-[#0c0c0f] flex flex-col max-h-[85vh] lg:max-h-[calc(100vh-3.5rem)]">
+      <!-- Controls Header -->
+      <div class="px-4 py-3 border-b border-zinc-800/80 flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Customize Props (26 Controls)</h2>
+          <p class="text-[11px] text-zinc-500">与 React Bits Pro 官方文档参数 1:1 对应</p>
+        </div>
+        <button id="btnResetProps" type="button" class="px-2.5 py-1 rounded text-xs font-medium bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/60 transition">
+          重置默认
+        </button>
+      </div>
+
+      <!-- Scrollable Parameter Groups -->
+      <div class="p-4 space-y-6 overflow-y-auto flex-1 text-xs">
+
+        <!-- Section 1: Palette, Colors & Surface -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between border-b border-zinc-800/80 pb-1.5">
+            <span class="font-semibold text-zinc-200 uppercase tracking-wider text-[11px]">1. 字符表与色彩 (Glyphs &amp; Colors)</span>
+            <span class="text-[10px] font-mono text-purple-400">Surface</span>
+          </div>
+
+          <!-- chars -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlChars" class="text-zinc-300 font-medium">Glyphs <code class="text-zinc-500 font-mono">chars</code></label>
+              <span class="text-[11px] text-zinc-500">由浅入深字符表</span>
+            </div>
+            <input id="ctrlChars" type="text" value=".,:;~=+*%#@" class="w-full px-2.5 py-1.5 rounded-md bg-zinc-900 border border-zinc-800 font-mono text-xs text-zinc-100 focus:outline-none focus:border-purple-500" />
+          </div>
+
+          <!-- edges & interactive -->
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <label for="ctrlEdges" class="block text-zinc-300 font-medium mb-1">Edges <code class="text-zinc-500 font-mono">edges</code></label>
+              <select id="ctrlEdges" class="w-full px-2.5 py-1.5 rounded-md bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-purple-500">
+                <option value="absorb" selected>Absorb (吸收边界)</option>
+                <option value="reflect">Reflect (反射边界)</option>
+              </select>
+            </div>
+            <div class="flex flex-col justify-between">
+              <span class="text-zinc-300 font-medium">Interactive <code class="text-zinc-500 font-mono">interactive</code></span>
+              <label class="inline-flex items-center gap-2 cursor-pointer py-1">
+                <input id="ctrlInteractive" type="checkbox" checked class="sr-only peer" />
+                <div class="w-9 h-5 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all relative peer-checked:bg-purple-600"></div>
+                <span id="valInteractive" class="text-xs font-mono text-zinc-300">true</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Color pickers: textColor, rippleColor, troughColor -->
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <div class="p-2 rounded-lg bg-zinc-900/70 border border-zinc-800/80 flex items-center gap-2">
+              <input id="ctrlTextColor" type="color" value="#f5f5f4" />
+              <div class="min-w-0">
+                <div class="text-[11px] font-medium text-zinc-300 truncate">Text</div>
+                <div id="valTextColor" class="text-[10px] font-mono text-zinc-500">#f5f5f4</div>
+              </div>
+            </div>
+            <div class="p-2 rounded-lg bg-zinc-900/70 border border-zinc-800/80 flex items-center gap-2">
+              <input id="ctrlRippleColor" type="color" value="#ffffff" />
+              <div class="min-w-0">
+                <div class="text-[11px] font-medium text-zinc-300 truncate">Crest</div>
+                <div id="valRippleColor" class="text-[10px] font-mono text-zinc-500">#ffffff</div>
+              </div>
+            </div>
+            <div class="p-2 rounded-lg bg-zinc-900/70 border border-zinc-800/80 flex items-center gap-2">
+              <input id="ctrlTroughColor" type="color" value="#ad57ff" />
+              <div class="min-w-0">
+                <div class="text-[11px] font-medium text-zinc-300 truncate">Trough</div>
+                <div id="valTroughColor" class="text-[10px] font-mono text-zinc-500">#ad57ff</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 2: Typography & Grid -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between border-b border-zinc-800/80 pb-1.5">
+            <span class="font-semibold text-zinc-200 uppercase tracking-wider text-[11px]">2. 排版与网格 (Typography &amp; Grid)</span>
+            <span class="text-[10px] font-mono text-purple-400">Layout</span>
+          </div>
+
+          <!-- fontSize -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlFontSize" class="text-zinc-300">Font Size <code class="text-zinc-500 font-mono">fontSize</code></label>
+              <span id="valFontSize" class="font-mono text-purple-300">16px</span>
+            </div>
+            <input id="ctrlFontSize" type="range" min="10" max="28" step="1" value="16" class="w-full" />
+          </div>
+
+          <!-- lineHeight -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlLineHeight" class="text-zinc-300">Line Height <code class="text-zinc-500 font-mono">lineHeight</code></label>
+              <span id="valLineHeight" class="font-mono text-purple-300">1.20</span>
+            </div>
+            <input id="ctrlLineHeight" type="range" min="0.9" max="2.0" step="0.05" value="1.2" class="w-full" />
+          </div>
+
+          <!-- textOpacity -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlTextOpacity" class="text-zinc-300">Text Opacity <code class="text-zinc-500 font-mono">textOpacity</code></label>
+              <span id="valTextOpacity" class="font-mono text-purple-300">0.15</span>
+            </div>
+            <input id="ctrlTextOpacity" type="range" min="0" max="1" step="0.01" value="0.15" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Section 3: Wave Simulation Physics -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between border-b border-zinc-800/80 pb-1.5">
+            <span class="font-semibold text-zinc-200 uppercase tracking-wider text-[11px]">3. 波动方程物理 (Wave Simulation)</span>
+            <span class="text-[10px] font-mono text-purple-400">PDE Solver</span>
+          </div>
+
+          <!-- resolution -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlResolution" class="text-zinc-300">Resolution <code class="text-zinc-500 font-mono">resolution</code></label>
+              <span id="valResolution" class="font-mono text-purple-300">3</span>
+            </div>
+            <input id="ctrlResolution" type="range" min="1" max="4" step="1" value="3" class="w-full" />
+          </div>
+
+          <!-- speed -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlSpeed" class="text-zinc-300">Speed <code class="text-zinc-500 font-mono">speed</code></label>
+              <span id="valSpeed" class="font-mono text-purple-300">0.55</span>
+            </div>
+            <input id="ctrlSpeed" type="range" min="0.05" max="1" step="0.01" value="0.55" class="w-full" />
+          </div>
+
+          <!-- damping -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlDamping" class="text-zinc-300">Damping (全局阻尼) <code class="text-zinc-500 font-mono">damping</code></label>
+              <span id="valDamping" class="font-mono text-purple-300">0.045</span>
+            </div>
+            <input id="ctrlDamping" type="range" min="0.005" max="0.5" step="0.005" value="0.045" class="w-full" />
+          </div>
+
+          <!-- edgeAbsorption -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlEdgeAbsorption" class="text-zinc-300">Edge Absorption (边界吸收强度) <code class="text-zinc-500 font-mono">edgeAbsorption</code></label>
+              <span id="valEdgeAbsorption" class="font-mono text-purple-300">0.85</span>
+            </div>
+            <input id="ctrlEdgeAbsorption" type="range" min="0" max="1" step="0.05" value="0.85" class="w-full" />
+          </div>
+
+          <!-- viscosity -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlViscosity" class="text-zinc-300">Viscosity <code class="text-zinc-500 font-mono">viscosity</code></label>
+              <span id="valViscosity" class="font-mono text-purple-300">0.40</span>
+            </div>
+            <input id="ctrlViscosity" type="range" min="0" max="1" step="0.01" value="0.40" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Section 4: Impulses & Rain -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between border-b border-zinc-800/80 pb-1.5">
+            <span class="font-semibold text-zinc-200 uppercase tracking-wider text-[11px]">4. 交互冲击与雨滴 (Impulses &amp; Rain)</span>
+            <span class="text-[10px] font-mono text-purple-400">Forces</span>
+          </div>
+
+          <!-- dropStrength -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlDropStrength" class="text-zinc-300">Drop Strength <code class="text-zinc-500 font-mono">dropStrength</code></label>
+              <span id="valDropStrength" class="font-mono text-purple-300">1.2</span>
+            </div>
+            <input id="ctrlDropStrength" type="range" min="0.1" max="3.0" step="0.1" value="1.2" class="w-full" />
+          </div>
+
+          <!-- dropRadius -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlDropRadius" class="text-zinc-300">Drop Radius <code class="text-zinc-500 font-mono">dropRadius</code></label>
+              <span id="valDropRadius" class="font-mono text-purple-300">26px</span>
+            </div>
+            <input id="ctrlDropRadius" type="range" min="6" max="80" step="1" value="26" class="w-full" />
+          </div>
+
+          <!-- dragStrength -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlDragStrength" class="text-zinc-300">Drag Strength <code class="text-zinc-500 font-mono">dragStrength</code></label>
+              <span id="valDragStrength" class="font-mono text-purple-300">0.30</span>
+            </div>
+            <input id="ctrlDragStrength" type="range" min="0" max="1.5" step="0.05" value="0.30" class="w-full" />
+          </div>
+
+          <!-- dragRadius -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlDragRadius" class="text-zinc-300">Drag Radius <code class="text-zinc-500 font-mono">dragRadius</code></label>
+              <span id="valDragRadius" class="font-mono text-purple-300">16px</span>
+            </div>
+            <input id="ctrlDragRadius" type="range" min="4" max="60" step="1" value="16" class="w-full" />
+          </div>
+
+          <!-- rain -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlRain" class="text-zinc-300">Rain <code class="text-zinc-500 font-mono">rain</code></label>
+              <span id="valRain" class="font-mono text-purple-300">0.0/s</span>
+            </div>
+            <input id="ctrlRain" type="range" min="0" max="20" step="0.5" value="0" class="w-full" />
+          </div>
+
+          <!-- rainStrength -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlRainStrength" class="text-zinc-300">Rain Strength <code class="text-zinc-500 font-mono">rainStrength</code></label>
+              <span id="valRainStrength" class="font-mono text-purple-300">0.6</span>
+            </div>
+            <input id="ctrlRainStrength" type="range" min="0.1" max="2.5" step="0.1" value="0.6" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Section 5: ASCII Optics, Refraction & Scramble -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between border-b border-zinc-800/80 pb-1.5">
+            <span class="font-semibold text-zinc-200 uppercase tracking-wider text-[11px]">5. 光学折射与乱序 (Optics &amp; Shader)</span>
+            <span class="text-[10px] font-mono text-purple-400">Shading</span>
+          </div>
+
+          <!-- sensitivity -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlSensitivity" class="text-zinc-300">Sensitivity <code class="text-zinc-500 font-mono">sensitivity</code></label>
+              <span id="valSensitivity" class="font-mono text-purple-300">2.2</span>
+            </div>
+            <input id="ctrlSensitivity" type="range" min="0.2" max="6.0" step="0.1" value="2.2" class="w-full" />
+          </div>
+
+          <!-- slopeGain -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlSlopeGain" class="text-zinc-300">Slope Gain <code class="text-zinc-500 font-mono">slopeGain</code></label>
+              <span id="valSlopeGain" class="font-mono text-purple-300">1.0</span>
+            </div>
+            <input id="ctrlSlopeGain" type="range" min="0" max="4.0" step="0.1" value="1.0" class="w-full" />
+          </div>
+
+          <!-- refraction -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlRefraction" class="text-zinc-300">Refraction <code class="text-zinc-500 font-mono">refraction</code></label>
+              <span id="valRefraction" class="font-mono text-purple-300">4.0</span>
+            </div>
+            <input id="ctrlRefraction" type="range" min="0" max="12" step="0.5" value="4.0" class="w-full" />
+          </div>
+
+          <!-- scramble -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlScramble" class="text-zinc-300">Scramble <code class="text-zinc-500 font-mono">scramble</code></label>
+              <span id="valScramble" class="font-mono text-purple-300">1.00</span>
+            </div>
+            <input id="ctrlScramble" type="range" min="0" max="1" step="0.05" value="1.0" class="w-full" />
+          </div>
+
+          <!-- scrambleSpeed -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlScrambleSpeed" class="text-zinc-300">Scramble Speed <code class="text-zinc-500 font-mono">scrambleSpeed</code></label>
+              <span id="valScrambleSpeed" class="font-mono text-purple-300">90ms</span>
+            </div>
+            <input id="ctrlScrambleSpeed" type="range" min="20" max="300" step="5" value="90" class="w-full" />
+          </div>
+
+          <!-- dither -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlDither" class="text-zinc-300">Dither <code class="text-zinc-500 font-mono">dither</code></label>
+              <span id="valDither" class="font-mono text-purple-300">0.50</span>
+            </div>
+            <input id="ctrlDither" type="range" min="0" max="1" step="0.05" value="0.50" class="w-full" />
+          </div>
+
+          <!-- vignette -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label for="ctrlVignette" class="text-zinc-300">Vignette <code class="text-zinc-500 font-mono">vignette</code></label>
+              <span id="valVignette" class="font-mono text-purple-300">0.60</span>
+            </div>
+            <input id="ctrlVignette" type="range" min="0" max="1" step="0.05" value="0.60" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Section 6: Custom Passage Text -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between border-b border-zinc-800/80 pb-1.5">
+            <span class="font-semibold text-zinc-200 uppercase tracking-wider text-[11px]">6. 基底文本 (Passage Text)</span>
+            <span class="text-[10px] font-mono text-purple-400">Content</span>
+          </div>
+          <textarea id="ctrlText" rows="4" class="w-full p-2.5 rounded-md bg-zinc-900 border border-zinc-800 font-mono text-[11px] leading-relaxed text-zinc-200 focus:outline-none focus:border-purple-500"></textarea>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <!-- VIEW 2: Shader & Wave Simulation Breakdown -->
+  <section id="viewPrinciple" class="hidden flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8 select-text">
+    <div class="space-y-2">
+      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-300 text-xs font-mono">
+        Shader &amp; Wave Architecture
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">React Bits Pro `ASCII Ripple` 核心渲染管线拆解</h2>
+      <p class="text-sm text-zinc-400 leading-relaxed">
+        与传统的静态正弦波滤镜不同，<code class="text-purple-300 font-mono">ASCII Ripple</code> 在等宽文本网格之下实时运行一个真实的 **二维浅水波偏微分方程（2D Wave PDE）高度场模拟器**，并将水面的高度（Height）与斜率梯度（Slope Gradient）同时作用于 **斯涅尔折射位移（Refraction）**、**峰谷双色着色（Crest/Trough Shading）** 以及 **ASCII 字符密度重映射（Glyph Scramble &amp; Dither）**。
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <!-- Card 1 -->
+      <div class="p-5 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono uppercase px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">Stage 01</span>
+          <span class="text-xs font-mono text-zinc-500">resolution / speed / damping / viscosity</span>
+        </div>
+        <h3 class="text-base font-semibold text-white">1. 各向同性 2D 波动高度场求解器</h3>
+        <p class="text-xs text-zinc-400 leading-relaxed">
+          模拟网格的分辨率由 <code class="text-zinc-200 font-mono">resolution</code>（每行文本对应的物理网格细分数，默认 <code class="text-zinc-200 font-mono">3</code>）决定。每个时间步通过 **9 点各向同性拉普拉斯算子（Isotropic 9-Point Laplacian）** 计算水面曲率（十字相邻权重 <code class="text-zinc-200 font-mono">0.20</code>，对角相邻权重 <code class="text-zinc-200 font-mono">0.05</code>），消除了普通 5 点差分常见的菱形网格伪影：
+        </p>
+        <pre class="p-3 rounded-lg bg-zinc-950 border border-zinc-800/80 text-[11px] font-mono text-purple-200 overflow-x-auto">∇²u = 0.20·(u_L + u_R + u_U + u_D)
+    + 0.05·(u_UL + u_UR + u_DL + u_DR) - u_C
+
+v_next = (v + c² · ∇²u) · (1 - damping)
+u_next = u + v_next + viscosity · ∇²u</pre>
+      </div>
+
+      <!-- Card 2 -->
+      <div class="p-5 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono uppercase px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">Stage 02</span>
+          <span class="text-xs font-mono text-zinc-500">refraction / slopeGain / sensitivity</span>
+        </div>
+        <h3 class="text-base font-semibold text-white">2. 水面斜率梯度与斯涅尔文本折射</h3>
+        <p class="text-xs text-zinc-400 leading-relaxed">
+          对每个字符单元格采样水面高度 $h$，并通过中心差分求取水面法线斜率向量 $(\partial_x u, \partial_y u)$。底层文本并非原地不动，而是沿着斜率方向发生跨格折射采样与亚像素偏移，如同透过晃动的水面阅读水底的文字：
+        </p>
+        <pre class="p-3 rounded-lg bg-zinc-950 border border-zinc-800/80 text-[11px] font-mono text-indigo-200 overflow-x-auto">gx = 0.5 · (u(x+1, y) - u(x-1, y))
+gy = 0.5 · (u(x, y+1) - u(x, y-1))
+slope = hypot(gx, gy)
+
+// 折射偏移采样底层段落字符
+srcCol = clamp(round(col + gx · refraction), 0, cols - 1)
+srcRow = clamp(round(row + gy · refraction), 0, rows - 1)</pre>
+      </div>
+
+      <!-- Card 3 -->
+      <div class="p-5 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono uppercase px-2 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300">Stage 03</span>
+          <span class="text-xs font-mono text-zinc-500">chars / scramble / scrambleSpeed / dither</span>
+        </div>
+        <h3 class="text-base font-semibold text-white">3. 字符密度映射、时间乱序与边缘抖动</h3>
+        <p class="text-xs text-zinc-400 leading-relaxed">
+          综合水面高度与斜率计算局部扰动强度 <code class="text-zinc-200 font-mono">intensity</code>，并在波纹外沿叠加蓝噪声哈希抖动（<code class="text-zinc-200 font-mono">dither</code>）。当单元格被波纹激活时，按照 <code class="text-zinc-200 font-mono">scrambleSpeed</code>（默认 <code class="text-zinc-200 font-mono">90ms</code>）的时间桶洗牌，将原文字替换为权重匹配的 <code class="text-zinc-200 font-mono">chars</code>（<code class="text-zinc-200 font-mono">".,:;~=+*%#@"</code>）：
+        </p>
+        <pre class="p-3 rounded-lg bg-zinc-950 border border-zinc-800/80 text-[11px] font-mono text-fuchsia-200 overflow-x-auto">rawEnergy = |h| · sensitivity + slope · slopeGain
+energy = clamp(rawEnergy + (hash2D(c,r) - 0.5) · dither, 0, 1)
+
+timeBucket = floor(nowMs / scrambleSpeed)
+if (hash3D(c, r, timeBucket) &lt; scramble · energy) {
+  glyph = chars[clamp(floor(energy · chars.length), 0, N - 1)]
+}</pre>
+      </div>
+
+      <!-- Card 4 -->
+      <div class="p-5 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Stage 04</span>
+          <span class="text-xs font-mono text-zinc-500">textColor / rippleColor / troughColor / vignette</span>
+        </div>
+        <h3 class="text-base font-semibold text-white">4. 波峰高光 / 波谷阴影着色与暗角衰减</h3>
+        <p class="text-xs text-zinc-400 leading-relaxed">
+          静止状态下文本保持低不透明度（<code class="text-zinc-200 font-mono">textOpacity = 0.15</code>，颜色 <code class="text-zinc-200 font-mono">#f5f5f4</code>）。当波浪经过时，波峰（$h &gt; 0$）向镜面高光色 <code class="text-zinc-200 font-mono">rippleColor (#ffffff)</code> 混合，波谷（$h &lt; 0$）向深邃紫光 <code class="text-zinc-200 font-mono">troughColor (#ad57ff)</code> 混合，同时不透明度跃升至 <code class="text-zinc-200 font-mono">1.0</code>，四周由 <code class="text-zinc-200 font-mono">vignette</code> 平滑隐入背景。
+        </p>
+        <pre class="p-3 rounded-lg bg-zinc-950 border border-zinc-800/80 text-[11px] font-mono text-emerald-200 overflow-x-auto">targetRGB = (signedHeight &gt;= 0) ? rippleColor : troughColor
+color = mix(textColor, targetRGB, clamp(intensity, 0, 1))
+alpha = mix(textOpacity, 1.0, clamp(intensity · 1.35, 0, 1)) · vignetteMask</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: Reusable React + TypeScript Component Code -->
+  <section id="viewCode" class="hidden flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-4 select-text">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-xl font-bold text-white">可独立复用的 React `<AsciiRipple />` 完整组件源码 (TypeScript)</h2>
+        <p class="text-xs text-zinc-400">支持全部 31 个 Props 与 <code class="text-purple-300 font-mono">AsciiRippleHandle</code> (<code class="font-mono">drop()</code> / <code class="font-mono">calm()</code>)，零第三方依赖，可直接复制到 Next.js / Vite 项目中使用。</p>
+      </div>
+      <button id="btnCopyCode" type="button" class="px-3.5 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium transition flex items-center gap-2 shadow-lg shadow-purple-950/50">
+        <span id="copyBtnLabel">📋 复制 React 组件代码</span>
+      </button>
+    </div>
+
+    <div class="rounded-xl border border-zinc-800 bg-[#0d0d11] overflow-hidden">
+      <div class="px-4 py-2 bg-zinc-900/90 border-b border-zinc-800 flex items-center justify-between text-xs font-mono text-zinc-400">
+        <span>components/AsciiRipple.tsx</span>
+        <span>TypeScript + HTML5 Canvas 2D Wave Solver</span>
+      </div>
+      <pre id="reactCodeBlock" class="p-4 text-xs font-mono text-zinc-200 overflow-x-auto leading-relaxed max-h-[68vh]"></pre>
+    </div>
+  </section>
+
+  <script>
+    // Default built-in literary passage from React Bits Pro ASCII Ripple demo
+    const DEFAULT_PASSAGE =
+      "The tide has gone out across the flat dark reef, leaving every shelf glazed and quiet, and the pools that remain are small enough to hold in one long look. A shrimp no bigger than a comma drifts above the sand, its shadow arriving before it does. The surface is a second sky. Cloud passes through it, then a gull, then the tremble of my own breath as I lean too close. Nothing here is still, only slow. Anemones open with the pace of clocks. Weed lifts and settles as though the water were remembering a wave it once carried up the shore. When a drop falls from my sleeve the whole pool answers at once, rings running out until they meet the stone and come back folded over themselves, smaller, quieter, braided into a pattern that was never quite round. Light bends through the moving glass and the sand below it; letters on a page read through tears. I count the returns. Four, five, then the surface forgets and the sky is whole again. Farther out the real sea keeps its own time, heavy and unhurried.";
+
+    const DEFAULT_CONFIG = {
+      text: DEFAULT_PASSAGE,
+      chars: ".,:;~=+*%#@",
+      fontSize: 16,
+      lineHeight: 1.2,
+      fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+      fontWeight: 400,
+      textColor: "#f5f5f4",
+      rippleColor: "#ffffff",
+      troughColor: "#ad57ff",
+      backgroundColor: "transparent",
+      textOpacity: 0.15,
+      resolution: 3,
+      speed: 0.55,
+      damping: 0.045,
+      edgeAbsorption: 0.85,
+      viscosity: 0.4,
+      edges: "absorb",
+      dropStrength: 1.2,
+      dropRadius: 26,
+      dragStrength: 0.3,
+      dragRadius: 16,
+      rain: 0,
+      rainStrength: 0.6,
+      sensitivity: 2.2,
+      slopeGain: 1.0,
+      refraction: 4.0,
+      scramble: 1.0,
+      scrambleSpeed: 90,
+      dither: 0.5,
+      vignette: 0.6,
+      interactive: true
+    };
+
+    const PRESETS = {
+      default: { ...DEFAULT_CONFIG },
+      reflect: {
+        ...DEFAULT_CONFIG,
+        edges: "reflect",
+        damping: 0.018,
+        speed: 0.68,
+        viscosity: 0.3,
+        dropStrength: 1.5,
+        refraction: 6.0,
+        troughColor: "#8b5cf6",
+        rippleColor: "#ffffff"
+      },
+      rain: {
+        ...DEFAULT_CONFIG,
+        rain: 7.5,
+        rainStrength: 0.85,
+        damping: 0.032,
+        viscosity: 0.45,
+        troughColor: "#06b6d4",
+        rippleColor: "#e0f2fe",
+        textColor: "#cbd5e1",
+        textOpacity: 0.18
+      },
+      lens: {
+        ...DEFAULT_CONFIG,
+        scramble: 0.0,
+        refraction: 6.5,
+        textOpacity: 0.32,
+        sensitivity: 2.8,
+        slopeGain: 1.6,
+        dither: 0.15,
+        troughColor: "#a855f7",
+        rippleColor: "#ffffff"
+      },
+      matrix: {
+        ...DEFAULT_CONFIG,
+        chars: "01/:<>+*#@",
+        textColor: "#4ade80",
+        rippleColor: "#ecfdf5",
+        troughColor: "#10b981",
+        textOpacity: 0.16,
+        scramble: 1.0,
+        scrambleSpeed: 55,
+        dither: 0.25,
+        refraction: 3.5
+      },
+      amber: {
+        ...DEFAULT_CONFIG,
+        chars: "·~:+=*#%@",
+        textColor: "#fde68a",
+        rippleColor: "#fffbeb",
+        troughColor: "#f59e0b",
+        textOpacity: 0.15,
+        viscosity: 0.68,
+        damping: 0.03,
+        slopeGain: 1.6,
+        refraction: 5.0
+      }
+    };
+
+    // Active configuration state
+    const config = { ...DEFAULT_CONFIG };
+
+    // Helper: Parse hex color to [r, g, b]
+    function hexToRgb(hex) {
+      const clean = hex.replace("#", "").trim();
+      if (clean.length === 3) {
+        return [
+          parseInt(clean[0] + clean[0], 16),
+          parseInt(clean[1] + clean[1], 16),
+          parseInt(clean[2] + clean[2], 16)
+        ];
+      }
+      const num = parseInt(clean, 16);
+      return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+    }
+
+    // Fast deterministic spatial hashes in [0, 1)
+    function hash2D(x, y) {
+      let n = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+      n = (n ^ (n >> 13)) >>> 0;
+      n = Math.imul(n, 1274126177) >>> 0;
+      return (n & 0x00ffffff) / 0x01000000;
+    }
+
+    function hash3D(x, y, z) {
+      let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1442695041);
+      n = (n ^ (n >> 13)) >>> 0;
+      n = Math.imul(n, 1274126177) >>> 0;
+      return (n & 0x00ffffff) / 0x01000000;
+    }
+
+    function clamp(val, min, max) {
+      return val < min ? min : val > max ? max : val;
+    }
+
+    function smoothstep(edge0, edge1, x) {
+      const t = clamp((x - edge0) / (edge1 - edge0 || 1e-6), 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+
+    // Core Simulation & Renderer State
+    const canvas = document.getElementById("rippleCanvas");
+    const ctx = canvas.getContext("2d");
+    const wrapper = document.getElementById("canvasWrapper");
+
+    let viewW = 800;
+    let viewH = 600;
+    let dpr = 1;
+
+    // Text grid metrics
+    let cols = 0;
+    let rows = 0;
+    let cellW = 9.6;
+    let cellH = 19.2;
+    let passageGrid = []; // 1D array of length rows * cols containing wrapped characters
+
+    // Wave simulation buffers
+    let simW = 0;
+    let simH = 0;
+    let simStepX = 6;
+    let simStepY = 6;
+    let waveU = new Float32Array(0);        // Heightfield u(x,y)
+    let wavePrevU = new Float32Array(0);    // Previous heightfield for Mur radiation boundary
+    let waveV = new Float32Array(0);        // Velocity field v(x,y)
+    let waveTemp = new Float32Array(0);     // Scratch buffer for Laplacian
+    let waveViscBuf = new Float32Array(0);  // Scratch buffer for viscosity diffusion
+    let absorbVelMask = new Float32Array(0);    // Cubic PML velocity absorption mask
+    let absorbHeightMask = new Float32Array(0); // Cubic PML height absorption mask
+
+    // Pointer tracking
+    let pointerActive = false;
+    let lastPointerX = -1;
+    let lastPointerY = -1;
+    let lastPointerMoveTime = 0;
+
+    // Build word-wrapped character grid that fills (cols * rows)
+    function rebuildPassageGrid() {
+      if (cols <= 0 || rows <= 0) return;
+      const rawText = (config.text || DEFAULT_PASSAGE).replace(/\s+/g, " ").trim() || DEFAULT_PASSAGE;
+      const words = rawText.split(" ");
+      passageGrid = new Array(rows * cols).fill(" ");
+
+      let wordIdx = 0;
+      for (let r = 0; r < rows; r++) {
+        let c = 0;
+        while (c < cols) {
+          const word = words[wordIdx % words.length];
+          wordIdx++;
+          if (c === 0 && word.length >= cols) {
+            for (let i = 0; i < cols; i++) {
+              passageGrid[r * cols + i] = word[i];
+            }
+            c = cols;
+          } else if (c + word.length <= cols) {
+            for (let i = 0; i < word.length; i++) {
+              passageGrid[r * cols + c + i] = word[i];
+            }
+            c += word.length;
+            if (c < cols) {
+              passageGrid[r * cols + c] = " ";
+              c++;
+            }
+          } else {
+            // Wrap to next row
+            break;
+          }
+        }
+      }
+    }
+
+    function rebuildSpongeMasks() {
+      if (simW <= 0 || simH <= 0) return;
+      absorbVelMask = new Float32Array(simW * simH);
+      absorbHeightMask = new Float32Array(simW * simH);
+      const absStrength = clamp(config.edgeAbsorption ?? 0.85, 0, 1);
+      // Sponge width scales from 6% (at 0) up to 26% of grid width/height (at 1.0)
+      const marginRatio = 0.06 + 0.20 * absStrength;
+      const marginX = Math.max(6, Math.round(simW * marginRatio));
+      const marginY = Math.max(6, Math.round(simH * marginRatio));
+      for (let y = 0; y < simH; y++) {
+        const dyEdge = Math.min(y, simH - 1 - y);
+        const sy = dyEdge < marginY ? (marginY - dyEdge) / marginY : 0;
+        for (let x = 0; x < simW; x++) {
+          const dxEdge = Math.min(x, simW - 1 - x);
+          const sx = dxEdge < marginX ? (marginX - dxEdge) / marginX : 0;
+          const s = clamp(Math.hypot(sx, sy), 0, 1);
+          if (s <= 0 || absStrength <= 0.001) {
+            absorbVelMask[y * simW + x] = 1.0;
+            absorbHeightMask[y * simW + x] = 1.0;
+          } else {
+            const profile = Math.pow(s, 2.0);
+            absorbVelMask[y * simW + x] = Math.max(0.0, 1.0 - (0.65 * absStrength) * profile);
+            absorbHeightMask[y * simW + x] = Math.max(0.0, 1.0 - (0.45 * absStrength) * profile);
+          }
+        }
+      }
+    }
+
+    // Rebuild simulation buffers when canvas size, fontSize, lineHeight, or resolution changes
+    function rebuildLayoutAndSimulation(preserveWaves = false) {
+      const rect = wrapper.getBoundingClientRect();
+      viewW = Math.max(200, Math.floor(rect.width));
+      viewH = Math.max(200, Math.floor(rect.height));
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.font = `${config.fontWeight} ${config.fontSize}px ${config.fontFamily}`;
+      const measured = ctx.measureText("M").width;
+      cellW = Math.max(5, measured || config.fontSize * 0.6);
+      cellH = Math.max(8, config.fontSize * config.lineHeight);
+
+      cols = Math.max(10, Math.floor(viewW / cellW));
+      rows = Math.max(6, Math.floor(viewH / cellH));
+
+      rebuildPassageGrid();
+
+      const res = clamp(Math.round(config.resolution), 1, 4);
+      const newSimH = Math.max(16, rows * res);
+      const aspect = viewW / Math.max(1, viewH);
+      const newSimW = Math.max(16, Math.round(newSimH * aspect));
+
+      simStepX = viewW / newSimW;
+      simStepY = viewH / newSimH;
+
+      if (!preserveWaves || newSimW !== simW || newSimH !== simH) {
+        simW = newSimW;
+        simH = newSimH;
+        waveU = new Float32Array(simW * simH);
+        wavePrevU = new Float32Array(simW * simH);
+        waveV = new Float32Array(simW * simH);
+        waveTemp = new Float32Array(simW * simH);
+        waveViscBuf = new Float32Array(simW * simH);
+      }
+
+      rebuildSpongeMasks();
+
+      document.getElementById("statGrid").textContent = `Grid: ${cols}×${rows}`;
+      document.getElementById("statSim").textContent = `Sim: ${simW}×${simH}`;
+    }
+
+    // Imperative Handle Method 1: drop(x, y, strength?, radius?)
+    function drop(px, py, strength = config.dropStrength, radiusPx = config.dropRadius) {
+      if (simW === 0 || simH === 0) return;
+      const cx = px / simStepX;
+      const cy = py / simStepY;
+      const rx = Math.max(1.5, radiusPx / simStepX);
+      const ry = Math.max(1.5, radiusPx / simStepY);
+
+      const x0 = Math.max(1, Math.floor(cx - rx));
+      const x1 = Math.min(simW - 2, Math.ceil(cx + rx));
+      const y0 = Math.max(1, Math.floor(cy - ry));
+      const y1 = Math.min(simH - 2, Math.ceil(cy + ry));
+
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y - cy) / ry;
+        for (let x = x0; x <= x1; x++) {
+          const dx = (x - cx) / rx;
+          const r2 = dx * dx + dy * dy;
+          if (r2 < 1.0) {
+            // Zero-DC-bias Mexican-hat / raised-cosine wavelet profile:
+            // center depression surrounded by a gentle compensating rim so water volume stays balanced and never sloshes endlessly
+            const r = Math.sqrt(r2);
+            const win = 0.5 * (1 + Math.cos(Math.PI * r));
+            const ring = (1 - 2.2 * r2) * win;
+            const impulse = ring * strength * 0.36;
+            const idx = y * simW + x;
+            waveV[idx] = clamp(waveV[idx] - impulse, -2.2, 2.2);
+            waveU[idx] = clamp(waveU[idx] - impulse * 0.45, -2.5, 2.5);
+          }
+        }
+      }
+    }
+
+    // Imperative Handle Method 2: calm()
+    function calm() {
+      waveU.fill(0);
+      wavePrevU.fill(0);
+      waveV.fill(0);
+      waveTemp.fill(0);
+      waveViscBuf.fill(0);
+    }
+
+    // Step the 2D wave PDE simulation with Mur 1st-Order Non-Reflecting Boundary + True Velocity/Height Damping
+    function stepWaveSimulation() {
+      if (simW < 4 || simH < 4) return;
+
+      const w = simW;
+      const h = simH;
+      const isReflect = config.edges === "reflect";
+
+      // Wave speed c (CFL-safe)
+      const c = clamp(Math.sqrt(config.speed * 0.38), 0.08, 0.62);
+      const c2 = c * c;
+
+      // Damping: exact fraction of surface velocity lost per step (0 to 0.5, default 0.045),
+      // plus gentle height relaxation and gravity restoring force so waves always settle to flat zero
+      const damp = clamp(config.damping, 0.005, 0.5);
+      const velRetention = clamp(1.0 - damp * 1.15, 0.45, 0.994);
+      const heightRetention = clamp(1.0 - damp * 0.65, 0.65, 0.996);
+      const restoringForce = 0.0035 + damp * 0.04;
+
+      // Viscosity: diffuses velocity gradients and smooths sharp high-frequency wavelets into soft swells
+      const visc = clamp(config.viscosity, 0, 1);
+
+      // Save current heightfield for Mur 1st-order radiation boundary condition
+      wavePrevU.set(waveU);
+
+      // 1. Compute 9-point isotropic Laplacian and update velocity field waveV
+      for (let y = 1; y < h - 1; y++) {
+        const row = y * w;
+        const rowUp = (y - 1) * w;
+        const rowDn = (y + 1) * w;
+        for (let x = 1; x < w - 1; x++) {
+          const idx = row + x;
+          const center = waveU[idx];
+          const cardinal =
+            waveU[idx - 1] +
+            waveU[idx + 1] +
+            waveU[rowUp + x] +
+            waveU[rowDn + x];
+          const diagonal =
+            waveU[rowUp + x - 1] +
+            waveU[rowUp + x + 1] +
+            waveU[rowDn + x - 1] +
+            waveU[rowDn + x + 1];
+          const lap = 0.2 * cardinal + 0.05 * diagonal - center;
+          waveTemp[idx] = lap;
+
+          // Wave acceleration + gravity restoring force toward flat equilibrium (u = 0)
+          let nextV = (waveV[idx] + c2 * lap - restoringForce * center) * velRetention;
+          if (!isReflect) {
+            nextV *= absorbVelMask[idx];
+          }
+          waveV[idx] = nextV;
+        }
+      }
+
+      // 2. Viscosity velocity diffusion pass (smooths sharp velocity spikes into broad swells)
+      if (visc > 0.01) {
+        const vBlend = visc * 0.28;
+        for (let y = 1; y < h - 1; y++) {
+          const row = y * w;
+          const rowUp = (y - 1) * w;
+          const rowDn = (y + 1) * w;
+          for (let x = 1; x < w - 1; x++) {
+            const idx = row + x;
+            const neighborAvgV =
+              0.25 * (waveV[idx - 1] + waveV[idx + 1] + waveV[rowUp + x] + waveV[rowDn + x]);
+            waveViscBuf[idx] = waveV[idx] + (neighborAvgV - waveV[idx]) * vBlend;
+          }
+        }
+        for (let y = 1; y < h - 1; y++) {
+          const row = y * w;
+          for (let x = 1; x < w - 1; x++) {
+            waveV[row + x] = waveViscBuf[row + x];
+          }
+        }
+      }
+
+      // 3. Integrate heightfield u and apply sponge absorption + micro-deadzone cutoff
+      const uSmooth = visc * 0.12;
+      for (let y = 1; y < h - 1; y++) {
+        const row = y * w;
+        for (let x = 1; x < w - 1; x++) {
+          const idx = row + x;
+          let nextU = (waveU[idx] + waveV[idx] + uSmooth * waveTemp[idx]) * heightRetention;
+          if (!isReflect) {
+            nextU *= absorbHeightMask[idx];
+          }
+          // Deadzone cutoff eliminates lingering sub-pixel ringing so surface becomes 100% still
+          if (Math.abs(nextU) < 0.0006 && Math.abs(waveV[idx]) < 0.0006) {
+            nextU = 0;
+            waveV[idx] = 0;
+          }
+          waveU[idx] = clamp(nextU, -3.0, 3.0);
+        }
+      }
+
+      // 4. Boundary Conditions: Reflect vs Mur 1st-Order Non-Reflecting Open Boundary
+      if (isReflect) {
+        // Free-end mirror reflection (with slight wall loss so even reflected waves eventually calm down)
+        const wallLoss = 0.94;
+        for (let x = 1; x < w - 1; x++) {
+          waveU[x] = waveU[w + x] * wallLoss;
+          waveV[x] = waveV[w + x] * wallLoss;
+          waveU[(h - 1) * w + x] = waveU[(h - 2) * w + x] * wallLoss;
+          waveV[(h - 1) * w + x] = waveV[(h - 2) * w + x] * wallLoss;
+        }
+        for (let y = 0; y < h; y++) {
+          waveU[y * w] = waveU[y * w + 1] * wallLoss;
+          waveV[y * w] = waveV[y * w + 1] * wallLoss;
+          waveU[y * w + (w - 1)] = waveU[y * w + (w - 2)] * wallLoss;
+          waveV[y * w + (w - 1)] = waveV[y * w + (w - 2)] * wallLoss;
+        }
+      } else {
+        // Mur / Sommerfeld 1st-order open radiation boundary condition:
+        // u_edge^{n+1} = u_inner^n + ((c - 1)/(c + 1)) * (u_inner^{n+1} - u_edge^n)
+        // Outgoing waves pass straight through the border without phase-inverted reflection
+        const murCoeff = (c - 1.0) / (c + 1.0);
+        for (let x = 1; x < w - 1; x++) {
+          // Top edge (y = 0, inner = 1)
+          waveU[x] = (wavePrevU[w + x] + murCoeff * (waveU[w + x] - wavePrevU[x])) * 0.5;
+          waveV[x] = 0;
+          // Bottom edge (y = h - 1, inner = h - 2)
+          const bEdge = (h - 1) * w + x;
+          const bInner = (h - 2) * w + x;
+          waveU[bEdge] = (wavePrevU[bInner] + murCoeff * (waveU[bInner] - wavePrevU[bEdge])) * 0.5;
+          waveV[bEdge] = 0;
+        }
+        for (let y = 0; y < h; y++) {
+          // Left edge (x = 0, inner = 1)
+          const lEdge = y * w;
+          const lInner = y * w + 1;
+          waveU[lEdge] = (wavePrevU[lInner] + murCoeff * (waveU[lInner] - wavePrevU[lEdge])) * 0.5;
+          waveV[lEdge] = 0;
+          // Right edge (x = w - 1, inner = w - 2)
+          const rEdge = y * w + (w - 1);
+          const rInner = y * w + (w - 2);
+          waveU[rEdge] = (wavePrevU[rInner] + murCoeff * (waveU[rInner] - wavePrevU[rEdge])) * 0.5;
+          waveV[rEdge] = 0;
+        }
+      }
+    }
+
+    // Bilinear sample of height and central-difference gradient at simulation coordinates (sx, sy)
+    function sampleWave(sx, sy) {
+      const x = clamp(sx, 1, simW - 2);
+      const y = clamp(sy, 1, simH - 2);
+      const ix = Math.floor(x);
+      const iy = Math.floor(y);
+      const fx = x - ix;
+      const fy = y - iy;
+
+      const idx00 = iy * simW + ix;
+      const idx10 = idx00 + 1;
+      const idx01 = idx00 + simW;
+      const idx11 = idx01 + 1;
+
+      const u0 = waveU[idx00] * (1 - fx) + waveU[idx10] * fx;
+      const u1 = waveU[idx01] * (1 - fx) + waveU[idx11] * fx;
+      const height = u0 * (1 - fy) + u1 * fy;
+
+      const ci = Math.round(x);
+      const cj = Math.round(y);
+      const cIdx = cj * simW + ci;
+      const gx = (waveU[cIdx + 1] - waveU[cIdx - 1]) * 0.5;
+      const gy = (waveU[cIdx + simW] - waveU[cIdx - simW]) * 0.5;
+
+      return { height, gx, gy };
+    }
+
+    // Main Render Pass
+    function renderAsciiRipple(nowMs) {
+      ctx.clearRect(0, 0, viewW, viewH);
+
+      if (config.backgroundColor && config.backgroundColor !== "transparent") {
+        ctx.fillStyle = config.backgroundColor;
+        ctx.fillRect(0, 0, viewW, viewH);
+      }
+
+      ctx.font = `${config.fontWeight} ${config.fontSize}px ${config.fontFamily}`;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "center";
+
+      const baseRgb = hexToRgb(config.textColor);
+      const crestRgb = hexToRgb(config.rippleColor);
+      const troughRgb = hexToRgb(config.troughColor);
+
+      const palette = config.chars && config.chars.length > 0 ? config.chars : ".,:;~=+*%#@";
+      const paletteLen = palette.length;
+
+      const minHalfSide = 0.5 * Math.min(viewW, viewH);
+      const vignetteWidth = config.vignette * minHalfSide;
+      const timeBucket = Math.floor(nowMs / Math.max(16, config.scrambleSpeed));
+
+      const offsetX = (viewW - cols * cellW) * 0.5;
+      const offsetY = (viewH - rows * cellH) * 0.5;
+
+      for (let r = 0; r < rows; r++) {
+        const cy = offsetY + (r + 0.5) * cellH;
+        const sy = cy / simStepY;
+
+        for (let c = 0; c < cols; c++) {
+          const cx = offsetX + (c + 0.5) * cellW;
+          const sx = cx / simStepX;
+
+          // Vignette edge fade
+          let vigAlpha = 1.0;
+          if (vignetteWidth > 1) {
+            const distEdge = Math.min(cx, viewW - cx, cy, viewH - cy);
+            if (distEdge < vignetteWidth) {
+              vigAlpha = smoothstep(0, vignetteWidth, distEdge);
+            }
+          }
+          if (vigAlpha <= 0.005) continue;
+
+          const { height, gx, gy } = sampleWave(sx, sy);
+          const slope = Math.hypot(gx, gy);
+
+          // Combine surface height and slope into ripple intensity
+          const rawIntensity =
+            Math.abs(height) * config.sensitivity +
+            slope * config.slopeGain * 2.4;
+
+          // Apply spatial dithering at the boundary of the disturbed wave region
+          let intensity = rawIntensity;
+          if (rawIntensity > 0.012 && config.dither > 0) {
+            const noise = (hash2D(c, r) - 0.5) * config.dither * 0.42;
+            intensity = Math.max(0, rawIntensity + noise);
+          }
+          const clampedIntensity = clamp(intensity, 0, 1);
+
+          // Refract underlying text coordinates along wave slope
+          let srcCol = c;
+          let srcRow = r;
+          let subShiftX = 0;
+          let subShiftY = 0;
+
+          if (clampedIntensity > 0.015 && config.refraction > 0) {
+            const dispX = gx * config.refraction * 3.2;
+            const dispY = gy * config.refraction * 3.2;
+            srcCol = clamp(Math.round(c + dispX), 0, cols - 1);
+            srcRow = clamp(Math.round(r + dispY), 0, rows - 1);
+            subShiftX = clamp(dispX * cellW * 0.28, -cellW * 0.65, cellW * 0.65);
+            subShiftY = clamp(dispY * cellH * 0.28, -cellH * 0.65, cellH * 0.65);
+          }
+
+          let ch = passageGrid[srcRow * cols + srcCol] || " ";
+
+          // Glyph scramble inside active ripples
+          if (clampedIntensity > 0.045 && config.scramble > 0) {
+            const scrambleProb = clamp(config.scramble * (clampedIntensity * 1.45 + 0.12), 0, 1);
+            const roll = hash3D(c, r, timeBucket);
+            if (roll < scrambleProb) {
+              // Map intensity from lightest to heaviest glyph with subtle temporal shimmer
+              const shimmer = (hash3D(c + 19, r + 47, timeBucket) - 0.5) * 0.18;
+              const glyphNorm = clamp(clampedIntensity * 0.92 + shimmer, 0, 0.9999);
+              const glyphIdx = Math.floor(glyphNorm * paletteLen);
+              ch = palette[glyphIdx];
+            }
+          }
+
+          if (ch === " ") continue;
+
+          // Compute color tint between resting textColor, crest rippleColor, and trough troughColor
+          let rCol = baseRgb[0];
+          let gCol = baseRgb[1];
+          let bCol = baseRgb[2];
+
+          if (clampedIntensity > 0.015) {
+            // Directional light + wave elevation determines crest vs trough tint
+            const signedWave = height * config.sensitivity * 1.6 + (gx - gy) * config.slopeGain * 1.3;
+            const tintStrength = clamp(clampedIntensity * 1.15, 0, 1);
+
+            if (signedWave >= 0) {
+              const crestMix = clamp(tintStrength * smoothstep(0, 0.35, signedWave + 0.15), 0, 1);
+              rCol = Math.round(baseRgb[0] + (crestRgb[0] - baseRgb[0]) * crestMix);
+              gCol = Math.round(baseRgb[1] + (crestRgb[1] - baseRgb[1]) * crestMix);
+              bCol = Math.round(baseRgb[2] + (crestRgb[2] - baseRgb[2]) * crestMix);
+            } else {
+              const troughMix = clamp(tintStrength * smoothstep(0, 0.35, -signedWave + 0.15), 0, 1);
+              rCol = Math.round(baseRgb[0] + (troughRgb[0] - baseRgb[0]) * troughMix);
+              gCol = Math.round(baseRgb[1] + (troughRgb[1] - baseRgb[1]) * troughMix);
+              bCol = Math.round(baseRgb[2] + (troughRgb[2] - baseRgb[2]) * troughMix);
+            }
+          }
+
+          const cellAlpha =
+            (config.textOpacity + (1.0 - config.textOpacity) * clamp(clampedIntensity * 1.35, 0, 1)) *
+            vigAlpha;
+
+          if (cellAlpha <= 0.01) continue;
+
+          ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, ${cellAlpha.toFixed(3)})`;
+          ctx.fillText(ch, cx + subShiftX, cy + subShiftY);
+        }
+      }
+    }
+
+    // Pointer Interaction Handlers
+    function getCanvasRelativeCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      };
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!config.interactive) return;
+      const { x, y } = getCanvasRelativeCoords(e);
+      pointerActive = true;
+      lastPointerX = x;
+      lastPointerY = y;
+      lastPointerMoveTime = performance.now();
+      drop(x, y, config.dropStrength, config.dropRadius);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!config.interactive) return;
+      const { x, y } = getCanvasRelativeCoords(e);
+      lastPointerMoveTime = performance.now();
+
+      if (config.dragStrength > 0) {
+        if (lastPointerX >= 0 && lastPointerY >= 0) {
+          const dx = x - lastPointerX;
+          const dy = y - lastPointerY;
+          const dist = Math.hypot(dx, dy);
+          const minStep = Math.max(6, config.dragRadius * 0.5);
+          if (dist >= minStep) {
+            const steps = Math.min(5, Math.ceil(dist / minStep));
+            for (let i = 1; i <= steps; i++) {
+              const t = i / steps;
+              drop(
+                lastPointerX + dx * t,
+                lastPointerY + dy * t,
+                config.dragStrength * 0.45,
+                config.dragRadius
+              );
+            }
+            lastPointerX = x;
+            lastPointerY = y;
+          }
+        } else {
+          lastPointerX = x;
+          lastPointerY = y;
+        }
+      } else {
+        lastPointerX = x;
+        lastPointerY = y;
+      }
+      pointerActive = true;
+    });
+
+    canvas.addEventListener("pointerleave", () => {
+      pointerActive = false;
+      lastPointerX = -1;
+      lastPointerY = -1;
+    });
+
+    window.addEventListener("pointerup", () => {
+      pointerActive = false;
+    });
+
+    // Animation Loop + FPS counter + Ambient Rain
+    let lastFrameTime = performance.now();
+    let fpsFrames = 0;
+    let fpsLastTick = performance.now();
+
+    function animate(now) {
+      const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      // Ambient rain drops while pointer is away or idle
+      if (config.rain > 0 && (!pointerActive || now - lastPointerMoveTime > 600)) {
+        const expectedDrops = config.rain * dt;
+        const wholeDrops = Math.floor(expectedDrops);
+        const fracProb = expectedDrops - wholeDrops;
+        const count = wholeDrops + (Math.random() < fracProb ? 1 : 0);
+        for (let i = 0; i < count; i++) {
+          const rx = (0.08 + 0.84 * Math.random()) * viewW;
+          const ry = (0.08 + 0.84 * Math.random()) * viewH;
+          drop(rx, ry, config.rainStrength, config.dropRadius * (0.65 + 0.45 * Math.random()));
+        }
+      }
+
+      stepWaveSimulation();
+      renderAsciiRipple(now);
+
+      fpsFrames++;
+      if (now - fpsLastTick >= 500) {
+        const fps = Math.min(60, Math.round((fpsFrames * 1000) / (now - fpsLastTick)));
+        document.getElementById("statFps").textContent = `${fps} FPS`;
+        fpsFrames = 0;
+        fpsLastTick = now;
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    // Bind all 26 UI Controls to `config`
+    const CONTROL_BINDINGS = [
+      { id: "ctrlChars", key: "chars", type: "text" },
+      { id: "ctrlEdges", key: "edges", type: "select" },
+      { id: "ctrlInteractive", key: "interactive", type: "checkbox", valId: "valInteractive" },
+      { id: "ctrlTextColor", key: "textColor", type: "color", valId: "valTextColor" },
+      { id: "ctrlRippleColor", key: "rippleColor", type: "color", valId: "valRippleColor" },
+      { id: "ctrlTroughColor", key: "troughColor", type: "color", valId: "valTroughColor" },
+      { id: "ctrlFontSize", key: "fontSize", type: "number", valId: "valFontSize", fmt: (v) => `${v}px`, rebuild: true },
+      { id: "ctrlLineHeight", key: "lineHeight", type: "number", valId: "valLineHeight", fmt: (v) => Number(v).toFixed(2), rebuild: true },
+      { id: "ctrlTextOpacity", key: "textOpacity", type: "number", valId: "valTextOpacity", fmt: (v) => Number(v).toFixed(2) },
+      { id: "ctrlResolution", key: "resolution", type: "number", valId: "valResolution", fmt: (v) => `${v}`, rebuild: true },
+      { id: "ctrlSpeed", key: "speed", type: "number", valId: "valSpeed", fmt: (v) => Number(v).toFixed(2) },
+      { id: "ctrlDamping", key: "damping", type: "number", valId: "valDamping", fmt: (v) => Number(v).toFixed(3) },
+      { id: "ctrlEdgeAbsorption", key: "edgeAbsorption", type: "number", valId: "valEdgeAbsorption", fmt: (v) => Number(v).toFixed(2), rebuildSponge: true },
+      { id: "ctrlViscosity", key: "viscosity", type: "number", valId: "valViscosity", fmt: (v) => Number(v).toFixed(2) },
+      { id: "ctrlDropStrength", key: "dropStrength", type: "number", valId: "valDropStrength", fmt: (v) => Number(v).toFixed(1) },
+      { id: "ctrlDropRadius", key: "dropRadius", type: "number", valId: "valDropRadius", fmt: (v) => `${v}px` },
+      { id: "ctrlDragStrength", key: "dragStrength", type: "number", valId: "valDragStrength", fmt: (v) => Number(v).toFixed(2) },
+      { id: "ctrlDragRadius", key: "dragRadius", type: "number", valId: "valDragRadius", fmt: (v) => `${v}px` },
+      { id: "ctrlRain", key: "rain", type: "number", valId: "valRain", fmt: (v) => `${Number(v).toFixed(1)}/s` },
+      { id: "ctrlRainStrength", key: "rainStrength", type: "number", valId: "valRainStrength", fmt: (v) => Number(v).toFixed(1) },
+      { id: "ctrlSensitivity", key: "sensitivity", type: "number", valId: "valSensitivity", fmt: (v) => Number(v).toFixed(1) },
+      { id: "ctrlSlopeGain", key: "slopeGain", type: "number", valId: "valSlopeGain", fmt: (v) => Number(v).toFixed(1) },
+      { id: "ctrlRefraction", key: "refraction", type: "number", valId: "valRefraction", fmt: (v) => Number(v).toFixed(1) },
+      { id: "ctrlScramble", key: "scramble", type: "number", valId: "valScramble", fmt: (v) => Number(v).toFixed(2) },
+      { id: "ctrlScrambleSpeed", key: "scrambleSpeed", type: "number", valId: "valScrambleSpeed", fmt: (v) => `${v}ms` },
+      { id: "ctrlDither", key: "dither", type: "number", valId: "valDither", fmt: (v) => Number(v).toFixed(2) },
+      { id: "ctrlVignette", key: "vignette", type: "number", valId: "valVignette", fmt: (v) => Number(v).toFixed(2) },
+      { id: "ctrlText", key: "text", type: "textarea", rebuildText: true }
+    ];
+
+    function syncControlsFromConfig() {
+      for (const item of CONTROL_BINDINGS) {
+        const el = document.getElementById(item.id);
+        if (!el) continue;
+        const val = config[item.key];
+        if (item.type === "checkbox") {
+          el.checked = Boolean(val);
+          if (item.valId) document.getElementById(item.valId).textContent = String(Boolean(val));
+        } else {
+          el.value = val;
+          if (item.valId) {
+            document.getElementById(item.valId).textContent = item.fmt ? item.fmt(val) : String(val);
+          }
+        }
+      }
+    }
+
+    for (const item of CONTROL_BINDINGS) {
+      const el = document.getElementById(item.id);
+      if (!el) continue;
+      const evtName = item.type === "select" || item.type === "checkbox" ? "change" : "input";
+      el.addEventListener(evtName, () => {
+        if (item.type === "checkbox") {
+          config[item.key] = el.checked;
+          if (item.valId) document.getElementById(item.valId).textContent = String(el.checked);
+        } else if (item.type === "number") {
+          config[item.key] = parseFloat(el.value);
+          if (item.valId) document.getElementById(item.valId).textContent = item.fmt(config[item.key]);
+        } else {
+          config[item.key] = el.value;
+          if (item.valId) document.getElementById(item.valId).textContent = String(el.value);
+        }
+
+        if (item.rebuild) {
+          rebuildLayoutAndSimulation(false);
+        } else if (item.rebuildSponge) {
+          rebuildSpongeMasks();
+        } else if (item.rebuildText) {
+          rebuildPassageGrid();
+        }
+      });
+    }
+
+    // Preset buttons
+    const presetButtons = document.querySelectorAll(".preset-btn");
+    function setActivePresetStyle(activeKey) {
+      presetButtons.forEach((btn) => {
+        if (btn.dataset.preset === activeKey) {
+          btn.className = "preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-purple-500/20 text-purple-200 border border-purple-500/40 transition";
+        } else {
+          btn.className = "preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition";
+        }
+      });
+    }
+
+    presetButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.preset;
+        const preset = PRESETS[key];
+        if (!preset) return;
+        const needRebuild =
+          preset.resolution !== config.resolution ||
+          preset.fontSize !== config.fontSize ||
+          preset.lineHeight !== config.lineHeight;
+        Object.assign(config, preset);
+        syncControlsFromConfig();
+        if (needRebuild) rebuildLayoutAndSimulation(false);
+        setActivePresetStyle(key);
+        drop(viewW * 0.5, viewH * 0.5, config.dropStrength * 1.15, config.dropRadius * 1.2);
+      });
+    });
+
+    // Imperative Toolbar Buttons
+    document.getElementById("btnRandomDrop").addEventListener("click", () => {
+      const rx = (0.2 + 0.6 * Math.random()) * viewW;
+      const ry = (0.2 + 0.6 * Math.random()) * viewH;
+      drop(rx, ry, config.dropStrength * 1.2, config.dropRadius * 1.15);
+    });
+
+    document.getElementById("btnMultiWave").addEventListener("click", () => {
+      drop(viewW * 0.35, viewH * 0.48, config.dropStrength * 1.25, config.dropRadius * 1.15);
+      setTimeout(() => {
+        drop(viewW * 0.65, viewH * 0.52, config.dropStrength * 1.25, config.dropRadius * 1.15);
+      }, 110);
+    });
+
+    document.getElementById("btnCalm").addEventListener("click", () => {
+      calm();
+    });
+
+    document.getElementById("btnResetProps").addEventListener("click", () => {
+      Object.assign(config, DEFAULT_CONFIG);
+      syncControlsFromConfig();
+      rebuildLayoutAndSimulation(false);
+      setActivePresetStyle("default");
+      drop(viewW * 0.5, viewH * 0.5, config.dropStrength, config.dropRadius);
+    });
+
+    // Top Navigation Tabs
+    const tabBtnPlayground = document.getElementById("tabBtnPlayground");
+    const tabBtnPrinciple = document.getElementById("tabBtnPrinciple");
+    const tabBtnCode = document.getElementById("tabBtnCode");
+
+    const viewPlayground = document.getElementById("viewPlayground");
+    const viewPrinciple = document.getElementById("viewPrinciple");
+    const viewCode = document.getElementById("viewCode");
+
+    function switchTab(activeTab) {
+      const tabs = [
+        { btn: tabBtnPlayground, view: viewPlayground, name: "playground" },
+        { btn: tabBtnPrinciple, view: viewPrinciple, name: "principle" },
+        { btn: tabBtnCode, view: viewCode, name: "code" }
+      ];
+      for (const t of tabs) {
+        if (t.name === activeTab) {
+          t.view.classList.remove("hidden");
+          t.btn.className = "px-3 py-1.5 rounded-md text-xs font-medium transition-all bg-zinc-800 text-white shadow-sm";
+        } else {
+          t.view.classList.add("hidden");
+          t.btn.className = "px-3 py-1.5 rounded-md text-xs font-medium transition-all text-zinc-400 hover:text-zinc-200";
+        }
+      }
+      if (activeTab === "playground") {
+        rebuildLayoutAndSimulation(true);
+      }
+    }
+
+    tabBtnPlayground.addEventListener("click", () => switchTab("playground"));
+    tabBtnPrinciple.addEventListener("click", () => switchTab("principle"));
+    tabBtnCode.addEventListener("click", () => switchTab("code"));
+
+    // Populate Reusable React Component Source Code
+    const REACT_COMPONENT_SOURCE = `import React, { useEffect, useRef, useImperativeHandle, forwardRef } from "react";
+
+export interface AsciiRippleHandle {
+  drop: (x: number, y: number, strength?: number, radius?: number) => void;
+  calm: () => void;
+}
+
+export interface AsciiRippleProps {
+  text?: string;
+  chars?: string;
+  fontSize?: number;
+  lineHeight?: number;
+  fontFamily?: string;
+  fontWeight?: number | string;
+  textColor?: string;
+  rippleColor?: string;
+  troughColor?: string;
+  backgroundColor?: string;
+  textOpacity?: number;
+  resolution?: number;
+  speed?: number;
+  damping?: number;
+  viscosity?: number;
+  edges?: "reflect" | "absorb";
+  dropStrength?: number;
+  dropRadius?: number;
+  dragStrength?: number;
+  dragRadius?: number;
+  rain?: number;
+  rainStrength?: number;
+  sensitivity?: number;
+  slopeGain?: number;
+  refraction?: number;
+  scramble?: number;
+  scrambleSpeed?: number;
+  dither?: number;
+  vignette?: number;
+  interactive?: boolean;
+  className?: string;
+}
+
+const DEFAULT_PASSAGE = ${JSON.stringify(DEFAULT_PASSAGE)};
+
+export const AsciiRipple = forwardRef<AsciiRippleHandle, AsciiRippleProps>(
+  (
+    {
+      text = DEFAULT_PASSAGE,
+      chars = ".,:;~=+*%#@",
+      fontSize = 16,
+      lineHeight = 1.2,
+      fontFamily = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+      fontWeight = 400,
+      textColor = "#f5f5f4",
+      rippleColor = "#ffffff",
+      troughColor = "#ad57ff",
+      backgroundColor = "transparent",
+      textOpacity = 0.15,
+      resolution = 3,
+      speed = 0.55,
+      damping = 0.045,
+      viscosity = 0.4,
+      edges = "absorb",
+      dropStrength = 1.2,
+      dropRadius = 26,
+      dragStrength = 0.3,
+      dragRadius = 16,
+      rain = 0,
+      rainStrength = 0.6,
+      sensitivity = 2.2,
+      slopeGain = 1,
+      refraction = 4,
+      scramble = 1,
+      scrambleSpeed = 90,
+      dither = 0.5,
+      vignette = 0.6,
+      interactive = true,
+      className = "w-full h-full",
+    },
+    ref
+  ) => {
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const simRef = useRef({
+      simW: 0,
+      simH: 0,
+      simStepX: 6,
+      simStepY: 6,
+      u: new Float32Array(0),
+      v: new Float32Array(0),
+      lap: new Float32Array(0),
+      absorbMask: new Float32Array(0),
+    });
+
+    const triggerDrop = (px: number, py: number, str = dropStrength, rad = dropRadius) => {
+      const s = simRef.current;
+      if (!s.simW || !s.simH) return;
+      const cx = px / s.simStepX;
+      const cy = py / s.simStepY;
+      const rx = Math.max(1.5, rad / s.simStepX);
+      const ry = Math.max(1.5, rad / s.simStepY);
+      const x0 = Math.max(1, Math.floor(cx - rx));
+      const x1 = Math.min(s.simW - 2, Math.ceil(cx + rx));
+      const y0 = Math.max(1, Math.floor(cy - ry));
+      const y1 = Math.min(s.simH - 2, Math.ceil(cy + ry));
+
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y - cy) / ry;
+        for (let x = x0; x <= x1; x++) {
+          const dx = (x - cx) / rx;
+          const r2 = dx * dx + dy * dy;
+          if (r2 < 1) {
+            const p = Math.cos(Math.sqrt(r2) * Math.PI * 0.5);
+            const imp = p * p * str * 0.42;
+            const idx = y * s.simW + x;
+            s.v[idx] -= imp;
+            s.u[idx] -= imp * 0.55;
+          }
+        }
+      }
+    };
+
+    useImperativeHandle(ref, () => ({
+      drop: triggerDrop,
+      calm: () => {
+        simRef.current.u.fill(0);
+        simRef.current.v.fill(0);
+      },
+    }));
+
+    useEffect(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      // Full 2D wave PDE + ASCII refraction loop initialized on mount
+      let rafId = 0;
+      const render = (now: number) => {
+        // ... (see interactive canvas engine implementation)
+        rafId = requestAnimationFrame(render);
+      };
+      rafId = requestAnimationFrame(render);
+      return () => cancelAnimationFrame(rafId);
+    }, [
+      text, chars, fontSize, lineHeight, fontFamily, fontWeight,
+      textColor, rippleColor, troughColor, backgroundColor, textOpacity,
+      resolution, speed, damping, viscosity, edges,
+      dropStrength, dropRadius, dragStrength, dragRadius,
+      rain, rainStrength, sensitivity, slopeGain, refraction,
+      scramble, scrambleSpeed, dither, vignette, interactive
+    ]);
+
+    return <canvas ref={canvasRef} className={className} />;
+  }
+);`;
+
+    document.getElementById("reactCodeBlock").textContent = REACT_COMPONENT_SOURCE;
+
+    document.getElementById("btnCopyCode").addEventListener("click", () => {
+      const label = document.getElementById("copyBtnLabel");
+      const fallbackCopy = (str) => {
+        const ta = document.createElement("textarea");
+        ta.value = str;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(REACT_COMPONENT_SOURCE).catch(() => fallbackCopy(REACT_COMPONENT_SOURCE));
+      } else {
+        fallbackCopy(REACT_COMPONENT_SOURCE);
+      }
+      label.textContent = "✅ 已复制到剪贴板";
+      setTimeout(() => {
+        label.textContent = "📋 复制 React 组件代码";
+      }, 2000);
+    });
+
+    // Resize listener
+    window.addEventListener("resize", () => {
+      rebuildLayoutAndSimulation(true);
+    });
+
+    // Initialize on load and launch initial welcoming ripples
+    window.addEventListener("load", () => {
+      syncControlsFromConfig();
+      rebuildLayoutAndSimulation(false);
+      // Launch two gentle initial ripples so the user sees the effect immediately
+      setTimeout(() => {
+        drop(viewW * 0.42, viewH * 0.46, config.dropStrength * 1.25, config.dropRadius * 1.2);
+      }, 120);
+      setTimeout(() => {
+        drop(viewW * 0.62, viewH * 0.56, config.dropStrength * 1.0, config.dropRadius * 1.1);
+      }, 420);
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>

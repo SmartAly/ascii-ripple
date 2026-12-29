@@ -73,6 +73,10 @@ open index.html            # macOS
 - Canvas 2D + Vanilla JS（模拟与渲染核心）
 - Tailwind CSS / Google Fonts via CDN（仅演示外壳）
 
+## 作者的其他项目
+
+- [Starry](https://app.starry.design/) — 把一句话变成可编辑 UI 的 AI 设计工具
+
 ## License
 
 [MIT](./LICENSE)

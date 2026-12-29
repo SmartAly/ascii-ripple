@@ -49,6 +49,10 @@ CDN; the simulation core is plain Canvas 2D).
    random single-point injection.
 4. **Edge absorption**: extra boundary damping for soft edges (toggleable).
 
+## More from the author
+
+- [Starry](https://app.starry.design/) — the AI design tool that turns one sentence into editable UI
+
 ## License
 
 [MIT](./LICENSE)
